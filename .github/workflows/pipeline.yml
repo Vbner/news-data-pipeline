@@ -1,0 +1,64 @@
+name: Daily pipeline
+
+on:
+  schedule:
+    - cron: "30 11 * * *" # 7:30 a.m. Puerto Rico time
+  workflow_dispatch:
+
+concurrency:
+  group: pipeline # never two runs writing the catalog at once
+  cancel-in-progress: false
+
+permissions:
+  id-token: write # lets the job assume the AWS role via OIDC (no stored AWS keys)
+  contents: read
+
+env:
+  PIPELINE_STORAGE: s3://${{ vars.BUCKET_NAME }}
+
+jobs:
+  ingest-and-train:
+    runs-on: ubuntu-latest
+    outputs:
+      run_id: ${{ steps.train.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Ingest news into a new dataset version
+        env:
+          NEWSAPI_KEY: ${{ secrets.NEWSAPI_KEY }}
+        run: python -m pipeline ingest
+      - name: Train and evaluate on held-out data
+        id: train
+        run: |
+          python -m pipeline train
+          echo "run_id=$(python -c 'import json;print(json.load(open("artifacts/run.json"))["run_id"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run-${{ github.run_id }}
+          path: artifacts/*.json
+
+  # A fresh machine re-trains from the pinned data version and must get identical results.
+  reproduce:
+    needs: ingest-and-train
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: python -m pipeline reproduce ${{ needs.ingest-and-train.outputs.run_id }}
