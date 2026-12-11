@@ -1,8 +1,0 @@
-__pycache__/
-.pytest_cache/
-artifacts/
-data/
-infra/.terraform/
-infra/*.tfstate*
-infra/terraform.tfvars
-.env

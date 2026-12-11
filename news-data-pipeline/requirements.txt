@@ -1,7 +1,0 @@
-# Pinned where it affects results: training must be reproducible.
-scikit-learn==1.9.1
-numpy==2.5.3
-scipy==1.18.1
-requests>=2.32
-boto3>=1.35
-pytest>=8
