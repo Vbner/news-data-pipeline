@@ -27,6 +27,11 @@ variable "github_repo" {
   description = "GitHub repository allowed to use the pipeline role, as owner/name"
 }
 
+variable "github_repo_immutable" {
+  type        = string
+  description = "owner@ownerID/name@repoID, the form GitHub uses in new OIDC tokens"
+}
+
 # ---------- Data bucket: private, encrypted, versioned ----------
 
 resource "aws_s3_bucket" "data" {
@@ -93,7 +98,7 @@ data "aws_iam_policy_document" "assume_from_github" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values   = ["repo:${var.github_repo}:ref:refs/heads/main", "repo:${var.github_repo_immutable}:ref:refs/heads/main"]
     }
   }
 }
